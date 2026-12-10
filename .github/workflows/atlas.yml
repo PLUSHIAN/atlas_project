@@ -66,6 +66,8 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           TRIGGER_SOURCE: ${{ github.event.inputs.source || 'manual' }}
+        ATLAS_QUOTA_PAUSED_UNTIL: '2026-12-22'
+          
         run: |
           python - <<'PY'
           import json
@@ -76,6 +78,12 @@ jobs:
           # Disparos manuais e por alteração do código continuam disponíveis.
           eligible = True
           message = 'Disparo manual ou por alteração do código'
+          paused_until = os.environ.get('ATLAS_QUOTA_PAUSED_UNTIL', '')
+          if paused_until and (os.environ.get('EVENT_NAME') == 'schedule' or external_dispatch):
+              from datetime import date as _date
+              if _date.today().isoformat() < paused_until:
+                  eligible = False
+                  message = f'Cota SerpApi esgotada; pausa até {paused_until}'
           external_dispatch = (os.environ.get('EVENT_NAME') == 'workflow_dispatch'
                                and os.environ.get('TRIGGER_SOURCE') == 'external')
           if os.environ.get('EVENT_NAME') == 'schedule' or external_dispatch:
@@ -126,6 +134,7 @@ jobs:
       MAX_REQUESTS_30D: '250'
       MAX_RETURN_CHECKS_PER_SCAN: '2'
       CACHE_HOURS: '1'
+      ATLAS_QUOTA_PAUSED_UNTIL: '2026-12-22'
       DB_PATH: 'data/passagens.sqlite3'
       ATLAS_RUN_REPORT: 'state/last-run.json'
       ATLAS_STATE_KEY: ${{ secrets.ATLAS_STATE_KEY }}
