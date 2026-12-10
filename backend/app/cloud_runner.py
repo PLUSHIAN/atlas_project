@@ -82,6 +82,10 @@ def main(argv=None):
     new_requests = db.requests_in_30d() - before_requests
     write_run_report(result, searched=new_requests > 0)
     print(json.dumps(result,ensure_ascii=False,default=str))
+    # Cota esgotada é pausa esperada, não falha: o job termina verde,
+    # o deploy do painel roda e nenhum e-mail de falha é enviado.
+    if result.get('status') in ('cota_esgotada', 'aguardando_cota', 'cache'):
+        return 0
     return 1 if result.get('status') in ('erro','ocupado') else 0
 
 if __name__ == '__main__':
