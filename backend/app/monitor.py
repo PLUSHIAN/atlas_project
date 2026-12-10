@@ -12,6 +12,17 @@ from .emailer import send_mail
 
 log = logging.getLogger(__name__)
 
+QUOTA_ERROR_MESSAGES = (
+    'Cota mensal gratuita insuficiente',
+    'cota esgotada',
+    'Limite local de segurança de requisições',
+)
+
+
+def _is_quota_error(message: str) -> bool:
+    text = (message or '').lower()
+    return any(fragment.lower() in text for fragment in QUOTA_ERROR_MESSAGES)
+
 # Dois slots para Espanha a cada terceiro slot para Itália. As duas cidades
 # italianas e as duas direções de multidestinos NUNCA desaparecem do ciclo.
 SPAIN_CYCLE = ('Barcelona', 'Madri', 'Roma',
@@ -240,6 +251,17 @@ class Monitor:
                                  self.db.requests_in_30d() - initial_count, route.city, metrics)
             return result
         except SourceError as exc:
+            message = str(exc)
+            if _is_quota_error(message):
+                self.last_error = None
+                result = {'status': 'cota_esgotada', 'destination': route.city if route else destination,
+                          'message': message}
+                if route:
+                    self.db.record_check(route.key, 'cota_esgotada', message,
+                                         self.db.requests_in_30d() - initial_count, route.city,
+                                         {'error': message, 'quota_exhausted': True})
+                log.warning('Pesquisa pausada: %s', message)
+                return result
             self.last_error = str(exc)
             result = {'status': 'erro', 'destination': route.city if route else destination,
                       'message': str(exc)}
